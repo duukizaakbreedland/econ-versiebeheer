@@ -25,20 +25,28 @@ context.
 
 ## Invoer
 
-Per omgeving twee bestanden; de omgeving staat in de bestandsnaam (`PRD`/`PROD`,
-`ACC`, `TST`):
+**Standaard: een batchmap uit econ-modellen** (`../../econ-modellen/<klant>/batches/<datum>/`,
+naast deze repo). Nieuwe exports gaan eerst daarheen: zips in `econ-modellen/_inbox/`, dan
+vanuit de e-Con Kennisbank `node scripts/econ-model/inlezen.js ../econ-modellen/_inbox --klant <klant> --datum <jjjj-mm-dd>`
+(zie `econ-modellen/README.md`). Die map bevat per omgeving de zip en een `omgevingen.json`
+met de hoofdmodellen; een Generic Model-Excel mag erbij, maar is niet nodig: zonder Excel
+neemt het script de hoofdmodellen uit `omgevingen.json` (daar afgeleid uit de export: nergens
+als submodel aangeroepen, nieuwste versie). Het rapport zegt per omgeving waar de hoofdmodellen
+vandaan komen. Let op: afgeleid tellen losse test- en demomodellen ook als hoofdmodel; die
+verschijnen dan als registratie of nieuwe keten in TST. Noem ze apart, niet als verschil.
 
-- een zip met alle modelexports (XML), bijv. `Export PRD 2.zip`
-- een Generic Model-Excel met de actieve hoofdmodellen, bijv. `Generic Model_PRD.xlsx`
-  (kolommen: naam | interface | actieve versie | omschrijving)
+Een losse map kan nog steeds, met per omgeving een zip (bijv. `Export PRD 2.zip`) en een
+Generic Model-Excel (kolommen: naam | interface | actieve versie | omschrijving); de omgeving
+staat in de bestandsnaam (`PRD`/`PROD`, `ACC`, `TST`).
 
 Vanuit elk hoofdmodel loopt het script de boom af via de `REFERENCES` in de XML. Ontbreekt
 er een bestand, stop dan en vraag erom; het script weigert ook.
 
 ## Stappen
 
-1. **Klaarzetten.** Kopieer de zes bestanden naar `export/<jjjj-mm-dd>/`. `export/` staat in
-   `.gitignore` en dat moet zo blijven: de repo is openbaar en dit is klantdata.
+1. **Klaarzetten.** Lees de exports in econ-modellen in (zie *Invoer*) en gebruik die batchmap.
+   Geen eigen kopie meer onder `export/`; staat er toch klantdata in deze repo, dan alleen in
+   `export/`, dat in `.gitignore` staat en zo moet blijven: de repo is openbaar.
 
 2. **CLI-check.** `npx supabase migration list --linked` moet werken. Geeft dat een fout over
    een access token of een niet-gekoppeld project, dan moet de gebruiker zelf
@@ -51,8 +59,10 @@ er een bestand, stop dan en vraag erom; het script weigert ook.
 
 4. **Verschil bepalen.**
    ```bash
-   python tools/sync_export.py export/<datum> --sql export/<datum>/sync.sql
+   python tools/sync_export.py ../../econ-modellen/<klant>/batches/<datum>
    ```
+   Voor een check is dit genoeg. Pas als de gebruiker verschillen wil doorvoeren: dezelfde aanroep
+   met `--sql export/<datum>/sync.sql` (de SQL bevat modelnamen en blijft dus in `export/`).
    Lees het rapport kritisch en let vooral op:
    - **`! TERUG naar oudere versie`.** In eCon staat een oudere versie actief dan in de
      tool. Dat kan kloppen (bijv. een teruggedraaide versie), maar het kan ook betekenen
@@ -64,7 +74,7 @@ er een bestand, stop dan en vraag erom; het script weigert ook.
      op 25.10.22 en in ACC/PROD op 26.08.21. Volg de export, maar laat de gebruiker
      het in eCon nakijken.
      ```bash
-     python -c "import sys; sys.path.insert(0,'tools'); from econ_naar_supabase import lees_zip; m,_=lees_zip(sys.argv[1]); d=m[(sys.argv[2],sys.argv[3])]; print([(l['submodel'],l['submodelversie']) for l in d['links']])" "export/<datum>/Export TST 2.zip" Dorpelmodel 25.10.22
+     python -c "import sys; sys.path.insert(0,'tools'); from econ_naar_supabase import lees_zip; m,_=lees_zip(sys.argv[1]); d=m[(sys.argv[2],sys.argv[3])]; print([(l['submodel'],l['submodelversie']) for l in d['links']])" "../../econ-modellen/<klant>/batches/<datum>/Export TST 2.zip" Dorpelmodel 25.10.22
      ```
    - **Promoties zonder werk-item of ticket.** Die zijn prima, maar de release krijgt dan geen ticket.
    - **"Actief in de tool, niet in de export" en ketens zonder hoofdmodel in de Generic

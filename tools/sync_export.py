@@ -25,8 +25,10 @@ ouderversie tegenspreekt. Modellen of keten-onderdelen die niet meer in de expor
 voorkomen worden alleen gemeld.
 
 Invoer: één map met per omgeving een zip met modelexports en een Generic Model-
-Excel met de actieve hoofdmodellen. De omgeving wordt uit de bestandsnaam gehaald
-(PRD/PROD, ACC, TST), bijvoorbeeld "Export PRD 2.zip" en "Generic Model_PRD.xlsx".
+Excel met de actieve hoofdmodellen. Een batchmap uit econ-modellen
+(<klant>/batches/<datum>/, gevuld door inlezen.js van de kennisbank) mag zonder
+Excel: dan komen de hoofdmodellen uit de omgevingen.json in die map. De omgeving
+wordt uit de bestandsnaam gehaald (PRD/PROD, ACC, TST), bijvoorbeeld "Export PRD 2.zip" en "Generic Model_PRD.xlsx".
 
 Gebruik:
   python tools/sync_export.py export/2026-10-12                 alleen het verschil tonen
@@ -65,8 +67,10 @@ def zoek_invoer(map_in):
             zips[env] = pad
         elif pad.lower().endswith('.xlsx'):
             excels[env] = pad
+    # Een batchmap uit econ-modellen heeft een omgevingen.json; daarin staan de hoofdmodellen ook als de Excel ontbreekt.
+    met_stand = os.path.exists(os.path.join(map_in, 'omgevingen.json'))
     ontbreekt = [f'{soort} {env}' for env in OMGEVINGEN
-                 for soort, d in (('zip', zips), ('Excel', excels)) if env not in d]
+                 for soort, d in (('zip', zips), ('Excel', excels)) if env not in d and not (soort == 'Excel' and met_stand)]
     if ontbreekt:
         sys.exit(f'Ontbreekt in {map_in}: {", ".join(ontbreekt)}')
     return zips, excels
@@ -83,6 +87,14 @@ def lees_generic(pad):
     return rijen
 
 
+def lees_stand(map_in, env):
+    """Hoofdmodellen uit de omgevingen.json van een econ-modellen-batch (inlezen.js; daar heet PROD 'PRD')."""
+    with open(os.path.join(map_in, 'omgevingen.json'), encoding='utf-8') as f:
+        o = json.load(f)['PRD' if env == 'PROD' else env]
+    bron = 'afgeleid uit de export' if o.get('afgeleid') else o.get('bron', '?')
+    return [{'naam': h['naam'], 'versie': h['versie'], 'groep': ''} for h in o['hoofdmodellen']], bron
+
+
 def bouw_doel(map_in):
     zips, excels = zoek_invoer(map_in)
     ds, stats = Dataset(), {}
@@ -90,10 +102,13 @@ def bouw_doel(map_in):
         modellen, stuk = lees_zip(zips[env])
         for s in stuk:
             ds.meldingen.append(f'{env}: onleesbaar bestand {s}')
-        roots = lees_generic(excels[env])
+        if env in excels:
+            roots, bron = lees_generic(excels[env]), os.path.basename(excels[env])
+        else:
+            roots, bron = lees_stand(map_in, env)
         verzamel(env, modellen, roots, ds)
         stats[env] = {'zip': os.path.basename(zips[env]), 'bestanden': len(modellen),
-                      'hoofdmodellen': len(roots)}
+                      'hoofdmodellen': len(roots), 'bron': bron}
 
     env_versie = {}
     for (env, naam), versies in ds.env_versies.items():
@@ -269,7 +284,7 @@ def maak_sql(v, notitie):
 def rapport(ds, stats, v):
     print('=== Invoer')
     for env, st in stats.items():
-        print(f"  {env:5} {st['zip']:22} {st['bestanden']:4} modelbestanden  {st['hoofdmodellen']:2} hoofdmodellen")
+        print(f"  {env:5} {st['zip']:22} {st['bestanden']:4} modelbestanden  {st['hoofdmodellen']:2} hoofdmodellen ({st['bron']})")
 
     def kop(titel, rijen):
         if rijen:

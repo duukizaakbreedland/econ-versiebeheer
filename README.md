@@ -61,5 +61,5 @@ bewust in de gebouwde JavaScript.
 
 ## Export controleren
 
-`python tools/sync_export.py export/<datum>` vergelijkt een set eCon-exports met de
+`python tools/sync_export.py ../../econ-modellen/<klant>/batches/<datum>` vergelijkt een set eCon-exports met de
 tool en rapporteert de verschillen; zie `.claude/skills/econ-export-sync/SKILL.md`.
