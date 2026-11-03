@@ -34,6 +34,9 @@ neemt het script de hoofdmodellen uit `omgevingen.json` (daar afgeleid uit de ex
 als submodel aangeroepen, nieuwste versie). Het rapport zegt per omgeving waar de hoofdmodellen
 vandaan komen. Let op: afgeleid tellen losse test- en demomodellen ook als hoofdmodel; die
 verschijnen dan als registratie of nieuwe keten in TST. Noem ze apart, niet als verschil.
+Een model dat in een omgeving niet draait (de gebruiker beslist), komt in
+`econ-modellen/<klant>/geen-hoofdmodel.json`; daarna in de kennisbank
+`node scripts/econ-model/inlezen.js --bijwerken --klant <klant>` en de controle opnieuw.
 
 Een losse map kan nog steeds, met per omgeving een zip (bijv. `Export PRD 2.zip`) en een
 Generic Model-Excel (kolommen: naam | interface | actieve versie | omschrijving); de omgeving
