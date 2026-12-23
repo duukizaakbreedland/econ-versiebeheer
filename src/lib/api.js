@@ -45,7 +45,7 @@ export async function fetchReleases(orgSlug = 'buva') {
   return allesVan(() => supabase
     .from('deployment_logs')
     .select(`
-      id, deployed_at, ticket, tested_by, notes, deployed_by,
+      id, soort, deployed_at, ticket, tested_by, notes, deployed_by,
       rolled_back_at, rolled_back_by, rollback_reason, environment_id,
       environments ( name ),
       deployment_log_versions (
@@ -113,6 +113,26 @@ export async function applyRelease({ envId, ticket, testedBy, notes, versions = 
 
 export async function rollbackRelease({ logId, reason }) {
   return rpc('rollback_release', { p_log_id: logId, p_reason: reason })
+}
+
+// Een model in TST en/of ACC terug naar een versie die al bestaat
+// omgevingen: [{ envId, van, koppelingen }]  koppelingen zoals bij applyRelease
+export async function revertVersion({ versionId, omgevingen, reason, ticket }) {
+  return rpc('revert_version', {
+    p_version_id: versionId,
+    p_omgevingen: omgevingen.map(o => ({
+      env_id: o.envId,
+      van: o.van,
+      koppelingen: o.koppelingen.map(k => ({
+        parent_version_id:       k.parentVersionId,
+        interface_version_id:    k.interfaceVersionId,
+        child_version_id:        k.childVersionId,
+        child_missing_in_export: k.ontbreekt ?? false,
+      })),
+    })),
+    p_reason: reason,
+    p_ticket: ticket ?? '',
+  })
 }
 
 export async function deleteVersion(versionId) {

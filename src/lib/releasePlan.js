@@ -73,7 +73,7 @@ export function planRegister({ snap, node, form }) {
   let kan = true, reden = null
 
   if (!v) { kan = false; reden = 'Vul een versienummer in' }
-  else if (snap.findVersion(node.modelId, v)) { kan = false; reden = `Versie ${v} van ${node.label} bestaat al. Hang er werk aan met "+ Werk", of promoveer hem.` }
+  else if (snap.findVersion(node.modelId, v)) { kan = false; reden = `Versie ${v} van ${node.label} bestaat al. Terug naar deze versie? Gebruik "Terugzetten naar eerdere versie". Anders: hang er werk aan met "+ Werk", of promoveer hem.` }
   else if (!isGeldigeVersie(v)) waarschuwingen.push(`"${v}" heeft niet de vorm jj.mm.dd (eventueel met toevoeging). Klopt dat?`)
   if (kan && !consultant?.trim()) { kan = false; reden = 'Vul in wie eraan werkt' }
   if (kan && !ticket?.trim())     { kan = false; reden = 'Vul een ticketnummer in' }
@@ -292,6 +292,95 @@ function onderliggende(graaf, node) {
 
 export const STATUS_LABEL = { IN_PROGRESS: 'In uitvoering', REVIEW: 'In review', DONE: 'Afgerond' }
 
+// ─── Terugzetten naar een eerdere versie ──────────────────────────────────────
+
+// Alleen TST en ACC, en nooit naar een nieuwere versie: vooruit gaat via
+// promoveren, en PROD gaat terug door de release terug te draaien.
+export function terugzetEnvs(node, version) {
+  return ['TST', 'ACC'].filter(e => {
+    const nu = node.versions[e]
+    if (!nu || nu === version) return false
+    return vergelijkVersies(version, nu) !== 1
+  })
+}
+
+export function terugzetVersies({ snap, node }) {
+  return snap.versionsOf(node.modelId)
+    .map(v => ({ id: v.id, version: v.version, envs: terugzetEnvs(node, v.version) }))
+    .filter(v => v.envs.length > 0)
+}
+
+// extra: [{ env, ...extraAanroeper }] = gekozen ouders buiten deze keten
+export function planTerugzetten({ snap, ketens, node, versionId, envs, extra = [], reason, ticket }) {
+  const doel = snap.version(versionId)
+  const groepen = []
+  const waarschuwingen = []
+  const omgevingen = []
+  let kan = true, reden = null
+
+  if (!doel) { kan = false; reden = 'Kies een versie' }
+  else if (!envs.length) { kan = false; reden = 'Kies minstens één omgeving' }
+  else if (!reason?.trim()) { kan = false; reden = 'Geef een reden voor het terugzetten' }
+
+  for (const env of doel ? envs : []) {
+    const van = node.versionIds[env]
+    const koppelingen = []
+    const regels = [{ soort: 'versie', tekst: node.label, oud: node.versions[env], nieuw: doel.version }]
+
+    // De ouders in deze omgeving gaan de eerdere versie aanroepen
+    const ouders = new Map()
+    for (const { parent, iface } of node.parentLinks) {
+      const pv = parent.versionIds[env]
+      if (!pv) continue
+      const bestaand = snap.callersOf(node.modelId, env).find(d => d.parentVersionId === pv)
+      const ifaceId = bestaand?.ifaceVersionId ?? iface?.versionIds[env]
+      if (!ifaceId) { waarschuwingen.push(`Geen interface bekend tussen ${parent.label} en ${node.label} in ${env}.`); continue }
+      ouders.set(pv, { label: `${parent.label} ${parent.versions[env]}`, ifaceId, oud: bestaand?.childVersion ?? null })
+    }
+    for (const e of extra.filter(x => x.env === env)) {
+      ouders.set(e.parentVersionId, { label: e.parentLabel, ifaceId: e.interfaceVersionId, oud: e.huidig,
+        extra: e.historisch ? 'niet in een keten in gebruik' : `keten ${e.ketens.join(', ')}` })
+    }
+    for (const [pv, o] of ouders) {
+      if (o.oud === doel.version) continue
+      koppelingen.push({ parentVersionId: pv, interfaceVersionId: o.ifaceId, childVersionId: versionId })
+      regels.push({ soort: 'aanroep', tekst: `${o.label} → ${node.label}`, oud: o.oud, nieuw: doel.version, extra: o.extra ?? null })
+    }
+
+    // Wat de eerdere versie zelf aanroept: zoals het hier al vastligt, anders
+    // overgenomen uit de omgeving waar hij wel aanroepen heeft
+    const bron = [env, ...ENVS].find(e => snap.callsOf(e, versionId).length > 0)
+    for (const d of bron ? snap.callsOf(bron, versionId) : []) {
+      regels.push({ soort: 'aanroep', tekst: `${node.label} ${doel.version} → ${d.childName}`, nieuw: d.childVersion,
+                    extra: bron === env ? 'lag hier al vast' : `overgenomen uit ${bron}` })
+      if (bron === env) continue
+      koppelingen.push({ parentVersionId: versionId, interfaceVersionId: d.ifaceVersionId, childVersionId: d.childVersionId, ontbreekt: d.ontbreekt })
+      if (!snap.isPresent(d.childVersionId, env)) {
+        waarschuwingen.push(`${d.childName} ${d.childVersion} staat volgens de tool nog niet in ${env}, maar wordt daar straks wel aangeroepen.`)
+      }
+    }
+    if (!bron && snap.callsOf(env, van).length) {
+      waarschuwingen.push(`Van ${doel.label} zijn geen aanroepen bekend: in ${env} roept hij straks niets aan. Leg dat daarna vast bij Aanroepen.`)
+    }
+
+    groepen.push({ kop: env, regels })
+    omgevingen.push({ envId: snap.envId(env), van, koppelingen })
+  }
+
+  const open = [...new Set(envs.map(e => node.versionIds[e]))].flatMap(v => snap.workOf(v)).filter(w => w.status !== 'DONE')
+  if (doel && open.length) {
+    waarschuwingen.push(`Er staat nog werk open aan ${[...new Set(open.map(w => w.version))].join(' en ')}. Dat blijft bestaan; rond het af of verwijder het vóór het terugzetten als het vervalt.`)
+  }
+  const andere = [...new Set(extra.filter(e => !e.historisch && envs.includes(e.env)).flatMap(e => e.ketens))]
+  if (andere.length) waarschuwingen.push(`Dit raakt ook ${andere.map(k => snap.chain(k)?.label ?? k).join(', ')}.`)
+
+  return {
+    titel: `${node.label} terugzetten${doel ? ` naar ${doel.version}` : ''}`,
+    kan, reden, groepen, waarschuwingen: [...new Set(waarschuwingen)],
+    params: { versionId, omgevingen, reason: reason?.trim(), ticket: ticket?.trim() ?? '' },
+  }
+}
+
 // ─── Terugdraaien ─────────────────────────────────────────────────────────────
 
 export function planRollback({ snap, release, reason }) {
@@ -325,7 +414,7 @@ export function planRollback({ snap, release, reason }) {
   if (kan && !reason?.trim()) { kan = false; reden = 'Geef een reden voor het terugdraaien' }
 
   return {
-    titel: `Release naar ${release.env} van ${datum(release.deployedAt)} terugdraaien`,
+    titel: `${release.teruggezet ? 'Terugzetten in' : 'Release naar'} ${release.env} van ${datum(release.deployedAt)} ${release.teruggezet ? 'ongedaan maken' : 'terugdraaien'}`,
     kan, reden, groepen, waarschuwingen,
     params: { logId: release.id, reason: reason?.trim() },
   }

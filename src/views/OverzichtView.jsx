@@ -8,7 +8,7 @@ import { GEEL, BLAUW, ORANJE, GROEN, ROOD, VIOLET, GRIJS } from '../lib/kleuren.
 // Bovenaan de tegels en de kaarten per keten; daaronder aandachtspunten en
 // activiteit als blokken in dezelfde kaartstijl.
 
-const ACTIE_TEKEN = { register: '＋', release: '↑', rollback: '↶', delete_version: '×', set_dependency: '→', remove_dependency: '⤫' }
+const ACTIE_TEKEN = { register: '＋', release: '↑', rollback: '↶', revert_version: '↩', delete_version: '×', set_dependency: '→', remove_dependency: '⤫' }
 const VOLGORDE = { BEIDE_OPEN: 0, KLAAR_VOOR_PROD: 1, IN_ONTWIKKELING: 2, LEEG: 3, STABIEL: 4 }
 
 // ─── Tegel ────────────────────────────────────────────────────────────────────

@@ -6,10 +6,10 @@ import { useVoornaam } from '../lib/auth.jsx'
 import { versieVanVandaag } from '../lib/versies.js'
 import {
   registerVoorstel, planRegister, planPromotie, planKetenPromotie, extraAanroepers,
-  planRollback, planDelete, planKoppeling, promotieRichtingen,
+  planRollback, planDelete, planKoppeling, promotieRichtingen, planTerugzetten, terugzetVersies,
 } from '../lib/releasePlan.js'
 import {
-  registerVersion, applyRelease, rollbackRelease, deleteVersion, setDependency,
+  registerVersion, applyRelease, rollbackRelease, revertVersion, deleteVersion, setDependency,
 } from '../lib/api.js'
 import { ENVS } from '../lib/chainUtils.js'
 import { ENV } from '../lib/kleuren.js'
@@ -208,6 +208,73 @@ export function KetenPromoveerDialoog({ chainKey, graaf, standaardDoel, onClose 
   )
 }
 
+// ─── Terugzetten naar een eerdere versie ──────────────────────────────────────
+export function TerugzetDialoog({ node, chainKey, onClose }) {
+  const { snap, ketens, refresh } = useSnapshot()
+  const toast = useToast()
+  const versies = useMemo(() => terugzetVersies({ snap, node }), [snap, node])
+  // Meestal gaat een update niet door en moet alles terug naar wat in PROD draait
+  const [versionId, setVersionId] = useState(() => (versies.find(v => v.id === node.versionIds.PROD) ?? versies[0])?.id ?? '')
+  const mogelijk = versies.find(v => v.id === versionId)?.envs ?? []
+  const [uit, setUit] = useState([])          // omgevingen die de gebruiker heeft uitgezet
+  const [reason, setReason] = useState('')
+  const [ticket, setTicket] = useState('')
+  const [extraKeuze, setExtraKeuze] = useState({})
+
+  const envs  = mogelijk.filter(e => !uit.includes(e))
+  const extra = envs.flatMap(env => extraAanroepers({ snap, ketens, node, target: env, chainKey })
+    .filter(e => e.interfaceVersionId && e.huidig !== snap.version(versionId)?.version)
+    .map(e => ({ ...e, env, sleutel: `${env}|${e.parentVersionId}` })))
+  const plan = planTerugzetten({ snap, ketens, node, versionId, envs, extra: extra.filter(e => extraKeuze[e.sleutel]), reason, ticket })
+
+  async function bevestig() {
+    await revertVersion(plan.params)
+    await refresh()
+    toast(`${node.label} teruggezet naar ${snap.version(versionId).version} in ${envs.join(' en ')}`)
+    onClose()
+  }
+
+  return (
+    <ActiePreview plan={plan} env={envs[0]} bevestigLabel="Zet terug" onBevestig={bevestig} onClose={onClose}>
+      <div className="space-y-2">
+        <Veld label="Naar versie">
+          <Select className="w-full" value={versionId} onChange={e => { setVersionId(e.target.value); setUit([]) }}>
+            {versies.map(v => (
+              <option key={v.id} value={v.id}>{v.version}{v.id === node.versionIds.PROD ? ' (draait in PROD)' : ''}</option>
+            ))}
+          </Select>
+        </Veld>
+        <Veld label="Omgeving" hint="PROD zet je terug door de release terug te draaien.">
+          <div className="flex gap-4">
+            {['TST', 'ACC'].map(e => (
+              <Checkbox key={e} checked={envs.includes(e)} disabled={!mogelijk.includes(e)}
+                onChange={aan => setUit(u => aan ? u.filter(x => x !== e) : [...u, e])}>
+                <span className="text-ink">{e}</span>
+                <span className="text-ink-3"> · nu {node.versions[e] ?? 'niets'}</span>
+              </Checkbox>
+            ))}
+          </div>
+        </Veld>
+        <Veld label="Reden"><TextInput autoFocus value={reason} onChange={e => setReason(e.target.value)} placeholder="verplicht, bijv. update gaat niet door" /></Veld>
+        <Veld label="Ticket"><TextInput value={ticket} onChange={e => setTicket(e.target.value)} placeholder="optioneel" /></Veld>
+        {extra.length > 0 && (
+          <Veld label="Ook aanroepen" hint={`Andere ouders die ${node.label} aanroepen. Vink aan om die ook terug te zetten.`}>
+            <div className="space-y-1">
+              {extra.map(e => (
+                <Checkbox key={e.sleutel} checked={Boolean(extraKeuze[e.sleutel])}
+                  onChange={v => setExtraKeuze(k => ({ ...k, [e.sleutel]: v }))}>
+                  <span className={e.historisch ? 'text-ink-2' : 'text-ink'}>{e.parentLabel}</span>
+                  <span className="text-ink-3"> · {e.env} · {e.historisch ? 'niet in een keten in gebruik' : e.ketens.map(k => snap.chain(k)?.label ?? k).join(', ')} · nu {e.huidig}</span>
+                </Checkbox>
+              ))}
+            </div>
+          </Veld>
+        )}
+      </div>
+    </ActiePreview>
+  )
+}
+
 // ─── Terugdraaien ─────────────────────────────────────────────────────────────
 export function TerugdraaiDialoog({ release, onClose }) {
   const { snap, refresh } = useSnapshot()
@@ -218,7 +285,7 @@ export function TerugdraaiDialoog({ release, onClose }) {
   async function bevestig() {
     await rollbackRelease(plan.params)
     await refresh()
-    toast(`Release naar ${release.env} teruggedraaid`)
+    toast(release.teruggezet ? `Terugzetten in ${release.env} ongedaan gemaakt` : `Release naar ${release.env} teruggedraaid`)
     onClose()
   }
 

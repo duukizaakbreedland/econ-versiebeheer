@@ -27,6 +27,8 @@ Sinds 15-10-2026 is de tool leidend; een eCon-export is alleen nog een controle
   versie in alle drie de omgevingen. Klik op een model voor het detailpaneel:
   waar draait het, acties, werk, aanroepen, waar gebruikt, releases, alle versies
 - **Releases** — wat ging wanneer live, door wie, en terugdraaien met reden
+- **Terugzetten** — gaat een update niet door, dan zet je TST en/of ACC via het
+  detailpaneel terug naar een eerdere versie; ook dat is weer ongedaan te maken
 - **Beheer** — ketens (hoofdmodel + naam) en modellen
 - **?** — de uitleg, legenda en begrippenlijst
 

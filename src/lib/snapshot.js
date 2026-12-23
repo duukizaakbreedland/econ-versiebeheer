@@ -74,7 +74,7 @@ export function bouwSnapshot(raw, releasesRaw = [], activityRaw = []) {
   const chainByKey = Object.fromEntries(chains.map(c => [c.key, c]))
 
   const releases = releasesRaw.map(r => ({
-    id: r.id, env: r.environments?.name, envId: r.environment_id,
+    id: r.id, teruggezet: r.soort === 'TERUGGEZET', env: r.environments?.name, envId: r.environment_id,
     deployedAt: r.deployed_at, ticket: r.ticket, testedBy: r.tested_by, notes: r.notes,
     deployedBy: r.deployed_by, rolledBackAt: r.rolled_back_at, rolledBackBy: r.rolled_back_by,
     rollbackReason: r.rollback_reason,

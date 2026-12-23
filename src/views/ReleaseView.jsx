@@ -22,7 +22,7 @@ function zoektekst(r) {
     ...r.versions.map(v => `${v.modelName} ${v.version}`),
     ...r.deps.flatMap(k => [k.parentName, k.childName]),
   ]
-  return [...datums, ...modellen, r.ticket, r.testedBy, r.deployedBy, r.env, r.rolledBackAt ? 'teruggedraaid' : '']
+  return [...datums, ...modellen, r.ticket, r.testedBy, r.deployedBy, r.env, r.rolledBackAt ? 'teruggedraaid' : '', r.teruggezet ? `teruggezet ${r.notes ?? ''}` : '']
     .filter(Boolean).join(' | ').toLowerCase()
 }
 
@@ -59,16 +59,20 @@ function LogEntry({ r, nieuwste, onChanged, onError, onTerug }) {
             <InlineEdit value={r.ticket} placeholder="ticket" mono textClass="text-ink-2"
               onSave={v => run(() => updateDeploymentLog({ id: r.id, ticket: v }))} />
           </span>
-          <span className="text-xs flex items-center gap-1">
+          {r.teruggezet ? (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-mid-bg text-mid border border-mid-bg-2">
+              teruggezet{r.notes ? `: ${r.notes}` : ''}
+            </span>
+          ) : <span className="text-xs flex items-center gap-1">
             <span className="text-ink-3">getest door</span>
             <InlineEdit value={r.testedBy} placeholder="—" textClass="text-ink-2"
               onSave={v => run(() => updateDeploymentLog({ id: r.id, testedBy: v }))} />
-          </span>
+          </span>}
           {r.deployedBy && <span className="text-xs text-ink-3">door {r.deployedBy.split('@')[0]}</span>}
           {terug && (
             <span className="text-xs px-2 py-0.5 rounded-full bg-del-bg text-del border border-del-bg-2"
               title={`${new Date(r.rolledBackAt).toLocaleString('nl-NL')} door ${r.rolledBackBy ?? '?'}`}>
-              teruggedraaid{r.rollbackReason ? `: ${r.rollbackReason}` : ''}
+              {r.teruggezet ? 'ongedaan gemaakt' : 'teruggedraaid'}{r.rollbackReason ? `: ${r.rollbackReason}` : ''}
             </span>
           )}
           <span className="ml-auto text-ink-3 text-xs shrink-0">

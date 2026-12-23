@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { versieStatus, statusSamenvatting, ENVS, STATUS_TEKEN } from '../lib/chainUtils.js'
-import { promotieRichtingen, datum, STATUS_LABEL } from '../lib/releasePlan.js'
+import { promotieRichtingen, terugzetVersies, datum, STATUS_LABEL } from '../lib/releasePlan.js'
 import { updateModel, updateWorkItem, addWorkItem, deleteWorkItem, removeDependency } from '../lib/api.js'
 import { useSnapshot } from '../hooks/useSnapshot.jsx'
 import { useVoornaam } from '../lib/auth.jsx'
 import { Section, Banner, InlineEdit, ConfirmButton, Select, Button, TextInput, EnvChip, Chip, Leeg, useToast } from './ui/index.jsx'
-import { RegistreerDialoog, PromoveerDialoog, AanroepDialoog, TerugdraaiDialoog, VerwijderDialoog, statusBijEnvs } from './dialogen.jsx'
+import { RegistreerDialoog, PromoveerDialoog, AanroepDialoog, TerugdraaiDialoog, TerugzetDialoog, VerwijderDialoog, statusBijEnvs } from './dialogen.jsx'
 import { ENV, GEEL, BLAUW, ORANJE, VIOLET, GRIJS, tint } from '../lib/kleuren.js'
 
 const STATUS_KLEUR = { IN_PROGRESS: GEEL.ink, REVIEW: BLAUW.ink, DONE: GRIJS.ink }
@@ -349,7 +349,8 @@ function ReleasesSectie({ d, snap, onTerug }) {
                 {dep?.version ?? aan?.newVersion}
               </span>
               {r.ticket && <span className="font-mono text-ink-3 text-xs truncate">{r.ticket}</span>}
-              {terug && <span className="text-xs text-ink-3">teruggedraaid</span>}
+              {r.teruggezet && <span className="text-xs text-ink-3" title={r.notes ?? ''}>teruggezet</span>}
+              {terug && <span className="text-xs text-ink-3">{r.teruggezet ? '(ongedaan gemaakt)' : 'teruggedraaid'}</span>}
               <span className="text-ink-3 text-xs ml-auto shrink-0">{datum(r.deployedAt)}</span>
               {nieuwstePerEnv[r.env] === r.id && (
                 <Button variant="ghost" onClick={() => onTerug(r)}>Terug</Button>
@@ -409,6 +410,7 @@ export default function DetailPanel({ node, graaf, chainKey, ga, onClose }) {
   const { label: statusLabel, familie: statusFamilie } = statusSamenvatting(d.versions)
   const richting = promotieRichtingen(d)
   const kanPromoveren = richting.ACC || richting.PROD
+  const kanTerugzetten = isModel && terugzetVersies({ snap, node: d }).length > 0
 
   async function handleChanged() {
     setErr(null)
@@ -504,6 +506,10 @@ export default function DetailPanel({ node, graaf, chainKey, ga, onClose }) {
               {richting.ACC && richting.PROD && (
                 <Button variant="outline" onClick={() => setDialoog({ soort: 'promoveer', doel: 'PROD' })}>Promoveren {d.versions.ACC} naar PROD</Button>
               )}
+              <Button variant="outline" disabled={!kanTerugzetten} onClick={() => setDialoog({ soort: 'terugzet' })}
+                title={kanTerugzetten ? 'Een update gaat niet door: zet TST en/of ACC terug' : 'Er is geen eerdere versie om TST of ACC naar terug te zetten'}>
+                Terugzetten naar eerdere versie
+              </Button>
               <Button variant="outline" disabled={!ENVS.some(e => d.versionIds[e])} onClick={() => setDialoog({ soort: 'aanroep', env: ['TST', 'ACC', 'PROD'].find(e => d.versionIds[e]) })}>
                 Aanroep toevoegen
               </Button>
@@ -535,6 +541,7 @@ export default function DetailPanel({ node, graaf, chainKey, ga, onClose }) {
       {dialoog?.soort === 'registreer' && <RegistreerDialoog node={d} chainKey={chainKey} onClose={() => setDialoog(null)} />}
       {dialoog?.soort === 'promoveer' && <PromoveerDialoog node={d} graaf={graaf} chainKey={chainKey} standaardDoel={dialoog.doel} onClose={() => setDialoog(null)} />}
       {dialoog?.soort === 'aanroep'   && <AanroepDialoog parentNode={d} standaardEnv={dialoog.env} bestaand={dialoog.bestaand} onClose={() => setDialoog(null)} />}
+      {dialoog?.soort === 'terugzet'  && <TerugzetDialoog node={d} chainKey={chainKey} onClose={() => setDialoog(null)} />}
       {dialoog?.soort === 'terug'     && <TerugdraaiDialoog release={dialoog.release} onClose={() => setDialoog(null)} />}
       {dialoog?.soort === 'verwijder' && <VerwijderDialoog versionId={dialoog.versionId} onClose={() => setDialoog(null)} />}
     </aside>

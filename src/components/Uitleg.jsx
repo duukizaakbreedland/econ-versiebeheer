@@ -20,10 +20,11 @@ export default function Uitleg({ onClose }) {
         </section>
 
         <section>
-          <h3 className="text-ink font-semibold mb-1">De vier acties</h3>
+          <h3 className="text-ink font-semibold mb-1">De vijf acties</h3>
           <ul className="space-y-1">
             <li><b className="text-ink">Registreren</b>: nieuwe versie in TST, met wie eraan werkt en welk ticket. De ouders in TST gaan hem aanroepen; zijn eigen aanroepen neemt hij over van de vorige versie.</li>
             <li><b className="text-ink">Promoveren</b>: de versie uit TST naar ACC (of ACC naar PROD), met ticket en tester. Dat is een <b className="text-ink">release</b>. De ouders in de doelomgeving gaan hem aanroepen.</li>
+            <li><b className="text-ink">Terugzetten</b>: een update gaat niet door, dus TST en/of ACC gaan terug naar een eerdere versie, met reden. De ouders daar gaan die versie weer aanroepen. Ongedaan maken kan via Releases.</li>
             <li><b className="text-ink">Terugdraaien</b>: een release ongedaan maken, met reden. De release blijft in de geschiedenis staan als teruggedraaid.</li>
             <li><b className="text-ink">Verwijderen</b>: een versie die verkeerd is geregistreerd weghalen. Kan alleen als hij alleen in TST staat en niet in een release zit.</li>
           </ul>
